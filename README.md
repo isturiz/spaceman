@@ -8,7 +8,7 @@ native AppKit and Accessibility (AX) integration for macOS 15+ on Apple silicon.
 > `hud_on_modifier` shows the HUD while the shortcut modifier is held or tapped (see
 > [`config.example.toml`](config.example.toml)). It updates itself from
 > [this fork's releases](https://github.com/isturiz/spaceman/releases), which follow upstream's
-> betas and are signed with the fork's own certificate, not notarized by Apple. The rest of this
+> stable versions and are signed with the fork's own certificate, not notarized by Apple. The rest of this
 > page is upstream's.
 
 > **This is the `blood` branch (beta).** Looking for Rust Spaceman? See the

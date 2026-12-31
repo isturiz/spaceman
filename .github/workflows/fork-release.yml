@@ -1,14 +1,14 @@
 name: Fork release
 
 # Publishes this fork to GitHub Pages, where the app's own updater looks for new versions:
-# whenever upstream publishes a beta (with the fork's commits rebased on top) and whenever `main`
-# gets new commits. Nothing is published unless the tests pass.
+# whenever upstream publishes a stable version written in Blood (with the fork's commits rebased on
+# top) and whenever `main` gets new commits. Nothing is published unless the tests pass.
 #
 # - build runs repository code, upstream's included, with no secrets and no write access.
 # - sign and publish run in the `release` environment and run only .github/fork/ from `main`.
 on:
   schedule:
-    - cron: "23 */3 * * *"
+    - cron: "23 9 * * *"
   push:
     branches: [main]
     paths-ignore: ["**/*.md", "docs/**", ".github/**"]
@@ -30,12 +30,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      actions: write
       contents: read
       issues: write
     outputs:
       build: ${{ steps.plan.outputs.build }}
       version: ${{ steps.plan.outputs.version }}
-      beta: ${{ steps.plan.outputs.beta }}
+      upstream: ${{ steps.plan.outputs.upstream }}
       commit: ${{ steps.plan.outputs.commit }}
       mirror: ${{ steps.plan.outputs.mirror }}
     steps:
@@ -43,6 +44,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # GitHub turns off schedules in repositories without activity for 60 days, and a stable
+      # version can take longer than that. Enabling the workflow again restarts the count.
+      - name: Keep the schedule on
+        if: github.event_name == 'schedule'
+        run: gh workflow enable fork-release.yml -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: plan
         run: bash .github/fork/plan.sh "$RUNNER_TEMP/plan"
         env:
@@ -141,7 +149,8 @@ jobs:
           path: ${{ runner.temp }}/plan
       - run: |
           set -euo pipefail
-          git fetch --quiet --no-tags https://github.com/anomalyco/spaceman.git blood
+          git cat-file -e "$MIRROR^{commit}" 2>/dev/null ||
+            git fetch --quiet --no-tags https://github.com/anomalyco/spaceman.git "$MIRROR"
           if [ -f "$RUNNER_TEMP/plan/candidate.bundle" ]; then
             git fetch --quiet "$RUNNER_TEMP/plan/candidate.bundle" refs/heads/candidate
           fi
@@ -205,10 +214,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.plan.outputs.version }}
-          BETA: ${{ needs.plan.outputs.beta }}
+          UPSTREAM: ${{ needs.plan.outputs.upstream }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          printf 'The tests, the build, or the publication of **%s** failed: %s\n\nThe installed version keeps working. Close this issue to try again.\n\n<!-- upstream-beta: %s -->\n' \
-            "$VERSION" "$RUN" "$BETA" > issue.md
+          printf 'The tests, the build, or the publication of **%s** failed: %s\n\nThe installed version keeps working. Close this issue to try again.\n\n<!-- upstream-version: %s -->\n' \
+            "$VERSION" "$RUN" "$UPSTREAM" > issue.md
           gh issue create --label fork-release --title "$VERSION could not be published" --body-file issue.md

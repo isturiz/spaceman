@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # plan.sh <out>: decides whether this run publishes a version of the fork, and from which commit.
 #
-#   schedule           an upstream stable version this fork has not published yet
-#   workflow_dispatch  the same, or `main` again when there is none
+#   schedule           an upstream stable version this fork has not published yet, or commits on
+#                      `main` whose own run did not get to publish them
+#   workflow_dispatch  the same, or `main` again when there is none; with a version, `main` as that
 #   push               `main` with the fork's own new commits
 #
 # Only upstream's stable versions count, never betas or commits, and only those written in Blood:
@@ -14,7 +15,7 @@
 # Writes `build`, `version`, `upstream`, `commit`, and `mirror` to $GITHUB_OUTPUT and, when there is
 # something to build, source.tar.gz, notes.md, and (for a rebased `main`) candidate.bundle to <out>.
 #
-# Environment: EVENT, GH_TOKEN, GITHUB_OUTPUT, GITHUB_REPOSITORY.
+# Environment: EVENT, GH_TOKEN, GITHUB_OUTPUT, GITHUB_REPOSITORY, REQUESTED_VERSION (optional).
 set -euo pipefail
 
 out=$1
@@ -34,6 +35,11 @@ die() {
 }
 
 main=$(git rev-parse HEAD)
+requested=${REQUESTED_VERSION:-}
+if [ -n "$requested" ]; then
+  [[ "$requested" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+\.[0-9]+$ ]] || die "'$requested' is not like 0.4.0-fork.1."
+  [ -z "$(git tag --list "v$requested")" ] || die "$requested is already published."
+fi
 if [ "$EVENT" = push ] && [ -n "$(git tag --points-at "$main" --list 'v*')" ]; then
   skip "$main is already published."
 fi
@@ -82,8 +88,15 @@ else
   report "$stable" "Cannot find the commit of upstream $stable" <<< \
     "Upstream published **$stable** without a \`v$stable\` tag, so this fork cannot follow it by itself."
 fi
+if [ -n "$requested" ]; then
+  fresh=false
+fi
 if [ "$EVENT" = schedule ]; then
-  [ "$fresh" = true ] || skip "no new stable version written in Blood."
+  # The same paths a push ignores.
+  if [ "$fresh" = false ] && { [ -z "$latest" ] ||
+    git diff --quiet "refs/tags/$latest" "$main" -- . ':(exclude)*.md' ':(exclude)docs' ':(exclude).github'; }; then
+    skip "no new stable version written in Blood, and main is published."
+  fi
   ! blocked "$stable" || skip "an open issue already covers $stable; close it to try again."
 fi
 
@@ -121,7 +134,9 @@ fi
 
 # --- Its version -------------------------------------------------------------
 
-if [ "$revoked" = false ] && [ -n "$commit" ] && git merge-base --is-ancestor "$commit" "$candidate"; then
+if [ -n "$requested" ]; then
+  name=${requested%.*}
+elif [ "$revoked" = false ] && [ -n "$commit" ] && git merge-base --is-ancestor "$commit" "$candidate"; then
   name=$stable-fork
 elif [ -n "$latest" ]; then
   name=${latest#v}
@@ -130,7 +145,7 @@ else
   die "main has no published version to count from."
 fi
 count=$(git tag --list "v$name.*" | sed "s/^v$name\.//" | grep -xE '[0-9]+' | sort -n | tail -n 1 || true)
-version="$name.$((${count:-0} + 1))"
+version=${requested:-$name.$((${count:-0} + 1))}
 
 # --- What goes into the build ------------------------------------------------
 

@@ -13,6 +13,11 @@ on:
     branches: [main]
     paths-ignore: ["**/*.md", "docs/**", ".github/**"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: Publish main as exactly this version (for example 0.4.0-fork.1). Empty picks the next one.
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -56,6 +61,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
+          REQUESTED_VERSION: ${{ inputs.version }}
       - if: steps.plan.outputs.build == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

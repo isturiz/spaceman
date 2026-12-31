@@ -1,0 +1,214 @@
+name: Fork release
+
+# Publishes this fork to GitHub Pages, where the app's own updater looks for new versions:
+# whenever upstream publishes a beta (with the fork's commits rebased on top) and whenever `main`
+# gets new commits. Nothing is published unless the tests pass.
+#
+# - build runs repository code, upstream's included, with no secrets and no write access.
+# - sign and publish run in the `release` environment and run only .github/fork/ from `main`.
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", ".github/**"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    if: github.repository == 'isturiz/spaceman' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      version: ${{ steps.plan.outputs.version }}
+      beta: ${{ steps.plan.outputs.beta }}
+      commit: ${{ steps.plan.outputs.commit }}
+      mirror: ${{ steps.plan.outputs.mirror }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        run: bash .github/fork/plan.sh "$RUNNER_TEMP/plan"
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.plan.outputs.build == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
+          retention-days: 7
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
+      - name: Unpack the source and install its pinned Blood toolchain
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/plan/source.tar.gz"
+          mkdir -p -m 0700 "$RUNNER_TEMP/blood-cache"
+          echo "BLOOD_CACHE_DIR=$RUNNER_TEMP/blood-cache" >> "$GITHUB_ENV"
+          bash scripts/install-toolchain.sh
+      - name: Test
+        run: bash scripts/build-macos.sh --test
+      - name: Build Spaceman.app
+        env:
+          SPACEMAN_RELEASE_UNSIGNED: "1"
+          SPACEMAN_RELEASE_CHANNEL: beta
+          SPACEMAN_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          SPACEMAN_BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          bash scripts/build-macos.sh --release
+          SPACEMAN_RELEASE_ARCH=arm64 scripts/validate-release.sh --unsigned out/Spaceman.app
+          mkdir -p "$RUNNER_TEMP/app"
+          /usr/bin/ditto -c -k --keepParent out/Spaceman.app "$RUNNER_TEMP/app/Spaceman.app.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: ${{ runner.temp }}/app
+          retention-days: 7
+
+  sign:
+    needs: [plan, build]
+    runs-on: macos-26
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app
+          path: ${{ runner.temp }}/app
+      - run: bash .github/fork/sign.sh "$RUNNER_TEMP/app/Spaceman.app.zip" "$RUNNER_TEMP/signed"
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          SIGNING_CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: ${{ runner.temp }}/signed/Spaceman.zip
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/signed/site
+
+  # `main`, its upstream mirror `blood`, and the version's tag move together or not at all, and
+  # only if nobody pushed to `main` in the meantime.
+  publish:
+    needs: [plan, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
+      - run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags https://github.com/anomalyco/spaceman.git blood
+          if [ -f "$RUNNER_TEMP/plan/candidate.bundle" ]; then
+            git fetch --quiet "$RUNNER_TEMP/plan/candidate.bundle" refs/heads/candidate
+          fi
+          git push --atomic \
+            --force-with-lease="refs/heads/main:$GITHUB_SHA" \
+            --force-with-lease="refs/heads/blood:$(git rev-parse origin/blood)" \
+            origin "$COMMIT:refs/heads/main" "$MIRROR:refs/heads/blood" "$COMMIT:refs/tags/v$VERSION"
+        env:
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          MIRROR: ${{ needs.plan.outputs.mirror }}
+          VERSION: ${{ needs.plan.outputs.version }}
+
+  release:
+    needs: [plan, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    permissions:
+      contents: write
+      id-token: write
+      issues: write
+      pages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/artifacts
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release view "v$VERSION" >/dev/null 2>&1 ||
+            gh release create "v$VERSION" --verify-tag --prerelease --title "Spaceman $VERSION" \
+              --notes-file "$RUNNER_TEMP/artifacts/plan/notes.md" "$RUNNER_TEMP/artifacts/signed/Spaceman.zip"
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Close issues this version resolves
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          for issue in $(gh issue list --label fork-release --state open --json number --jq '.[].number'); do
+            gh issue close "$issue" --comment "Published in v$VERSION."
+          done
+
+  report:
+    needs: [plan, build, sign, publish, release]
+    if: failure() && needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          BETA: ${{ needs.plan.outputs.beta }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          printf 'The tests, the build, or the publication of **%s** failed: %s\n\nThe installed version keeps working. Close this issue to try again.\n\n<!-- upstream-beta: %s -->\n' \
+            "$VERSION" "$RUN" "$BETA" > issue.md
+          gh issue create --label fork-release --title "$VERSION could not be published" --body-file issue.md

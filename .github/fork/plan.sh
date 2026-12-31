@@ -3,7 +3,7 @@
 #
 #   schedule           an upstream stable version this fork has not published yet, or commits on
 #                      `main` whose own run did not get to publish them
-#   workflow_dispatch  the same, or `main` again when there is none; with a version, `main` as that
+#   workflow_dispatch  the same, or `main` again when there is none
 #   push               `main` with the fork's own new commits
 #
 # Only upstream's stable versions count, never betas or commits, and only those written in Blood:
@@ -15,7 +15,7 @@
 # Writes `build`, `version`, `upstream`, `commit`, and `mirror` to $GITHUB_OUTPUT and, when there is
 # something to build, source.tar.gz, notes.md, and (for a rebased `main`) candidate.bundle to <out>.
 #
-# Environment: EVENT, GH_TOKEN, GITHUB_OUTPUT, GITHUB_REPOSITORY, REQUESTED_VERSION (optional).
+# Environment: EVENT, GH_TOKEN, GITHUB_OUTPUT, GITHUB_REPOSITORY.
 set -euo pipefail
 
 out=$1
@@ -34,18 +34,18 @@ die() {
   exit 1
 }
 
+# This fork's own tags, never upstream's `v0.3.11` and the like. The second pattern covers the
+# versions made before upstream had a stable one in Blood, starting from its 0.4.0-beta.2.
+first=0.4.0-beta.2
+own_tags() { git tag --list 'v*-fork.*' "v$first.*" "$@"; }
+
 main=$(git rev-parse HEAD)
-requested=${REQUESTED_VERSION:-}
-if [ -n "$requested" ]; then
-  [[ "$requested" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+\.[0-9]+$ ]] || die "'$requested' is not like 0.4.0-fork.1."
-  [ -z "$(git tag --list "v$requested")" ] || die "$requested is already published."
-fi
-if [ "$EVENT" = push ] && [ -n "$(git tag --points-at "$main" --list 'v*')" ]; then
+if [ "$EVENT" = push ] && [ -n "$(own_tags --points-at "$main")" ]; then
   skip "$main is already published."
 fi
 
 mirror=$(git rev-parse origin/blood)
-latest=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+latest=$(own_tags --sort=-v:refname | head -n 1)
 
 # Whether an open issue already covers upstream version $1.
 blocked() {
@@ -88,13 +88,10 @@ else
   report "$stable" "Cannot find the commit of upstream $stable" <<< \
     "Upstream published **$stable** without a \`v$stable\` tag, so this fork cannot follow it by itself."
 fi
-if [ -n "$requested" ]; then
-  fresh=false
-fi
 if [ "$EVENT" = schedule ]; then
   # The same paths a push ignores.
-  if [ "$fresh" = false ] && { [ -z "$latest" ] ||
-    git diff --quiet "refs/tags/$latest" "$main" -- . ':(exclude)*.md' ':(exclude)docs' ':(exclude).github'; }; then
+  if [ "$fresh" = false ] && [ -n "$latest" ] &&
+    git diff --quiet "refs/tags/$latest" "$main" -- . ':(exclude)*.md' ':(exclude)docs' ':(exclude).github'; then
     skip "no new stable version written in Blood, and main is published."
   fi
   ! blocked "$stable" || skip "an open issue already covers $stable; close it to try again."
@@ -134,18 +131,16 @@ fi
 
 # --- Its version -------------------------------------------------------------
 
-if [ -n "$requested" ]; then
-  name=${requested%.*}
-elif [ "$revoked" = false ] && [ -n "$commit" ] && git merge-base --is-ancestor "$commit" "$candidate"; then
+if [ "$revoked" = false ] && [ -n "$commit" ] && git merge-base --is-ancestor "$commit" "$candidate"; then
   name=$stable-fork
 elif [ -n "$latest" ]; then
   name=${latest#v}
   name=${name%.*}
 else
-  die "main has no published version to count from."
+  name=$first
 fi
 count=$(git tag --list "v$name.*" | sed "s/^v$name\.//" | grep -xE '[0-9]+' | sort -n | tail -n 1 || true)
-version=${requested:-$name.$((${count:-0} + 1))}
+version="$name.$((${count:-0} + 1))"
 
 # --- What goes into the build ------------------------------------------------
 

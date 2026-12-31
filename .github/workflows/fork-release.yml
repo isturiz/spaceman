@@ -2,22 +2,18 @@ name: Fork release
 
 # Publishes this fork to GitHub Pages, where the app's own updater looks for new versions:
 # whenever upstream publishes a stable version written in Blood (with the fork's commits rebased on
-# top) and whenever `main` gets new commits. Nothing is published unless the tests pass.
+# top) and whenever `main` gets new commits. Nothing is published unless the tests pass. A run that
+# finds no Mac free is simply left for the next scheduled one.
 #
 # - build runs repository code, upstream's included, with no secrets and no write access.
 # - sign and publish run in the `release` environment and run only .github/fork/ from `main`.
 on:
   schedule:
-    - cron: "23 9 * * *"
+    - cron: "23 9,21 * * *"
   push:
     branches: [main]
     paths-ignore: ["**/*.md", "docs/**", ".github/**"]
   workflow_dispatch:
-    inputs:
-      version:
-        description: Publish main as exactly this version (for example 0.4.0-fork.1). Empty picks the next one.
-        type: string
-        default: ""
 
 permissions: {}
 
@@ -61,7 +57,6 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
-          REQUESTED_VERSION: ${{ inputs.version }}
       - if: steps.plan.outputs.build == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

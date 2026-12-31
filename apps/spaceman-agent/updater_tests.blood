@@ -776,7 +776,7 @@ test "updater_core_transitions_backoff_and_staged_preservation" {
     assert tr2 == .PromoteActiveToStaged
     assert core.is_ready()
     assert core.status() == .Ready { version: "0.4.0-beta.2" }
-    assert core.next_check == spaceman.instant_add(t0, spaceman.duration_from_secs(3_600u64))
+    assert core.next_check == spaceman.instant_add(t0, spaceman.duration_from_secs(43_200u64))
     let r3 = core.revision
     assert r3 > r2
 
@@ -816,7 +816,7 @@ test "updater_core_transitions_backoff_and_staged_preservation" {
     ) == .LogError { message: "Requires macOS 26.0 or later" }
     assert core.status() == .Ready { version: "0.4.0-beta.2" }
     assert core.detail().is_none()
-    assert core.next_check == spaceman.instant_add(t0, spaceman.duration_from_secs(3_600u64))
+    assert core.next_check == spaceman.instant_add(t0, spaceman.duration_from_secs(43_200u64))
 
     // UP_TO_DATE clears staged and rejection and asks coordinator to discard it.
     core.note_active_started(.Check, t0)
@@ -837,7 +837,7 @@ test "updater_core_transitions_backoff_and_staged_preservation" {
     ) == .LogError { message: "Requires macOS 26.0 or later" }
     assert core.status() == .Failed
     assert core.detail() == .Some("Requires macOS 26.0 or later")
-    assert core.next_check == spaceman.instant_add(t0, spaceman.duration_from_secs(3_600u64))
+    assert core.next_check == spaceman.instant_add(t0, spaceman.duration_from_secs(43_200u64))
     assert core.revision > r_pre_rej
 
     // Updating the rejection reason while already .Failed still bumps revision.
@@ -858,7 +858,7 @@ test "updater_core_transitions_backoff_and_staged_preservation" {
     ) == .None
     assert core.status() == .Failed
     assert core.detail() == .Some("bundle signature verification failed")
-    assert core.next_check == spaceman.instant_add(t0, spaceman.duration_from_secs(3_600u64))
+    assert core.next_check == spaceman.instant_add(t0, spaceman.duration_from_secs(43_200u64))
 
     // A later transient .Error hides the stale rejection detail (and bumps revision), while
     // keeping rejected_sha so a subsequent same-SHA AVAILABLE still skips re-download.

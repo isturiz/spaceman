@@ -887,6 +887,9 @@ pub enum WorkerResult {
         /// Title-free Desk Switcher snapshot when `[labs] command_tab` or `[labs] swipe_scrub` is
         /// enabled and not mid-drag-preview; `.None` otherwise.
         switcher: Option<UiSwitcherSnapshot>
+        /// Per-display HUD rows for the base modifier to show when `settings.hud_on_modifier` is
+        /// on and not mid-drag-preview; `.None` otherwise.
+        peek_displays: Option<Vec<UiHudEvent.Display>> = .None
     }
     Restored { failed: u64 }
     Inventory { inventory: spaceman.OnboardingPlan.Inventory }

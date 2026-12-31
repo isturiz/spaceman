@@ -1,0 +1,61 @@
+/// `settings.hud_on_modifier`, the main thread's half: `spaceman.InputSupervisor` samples the
+/// shortcuts' base modifier each tick, and the Workspace HUD shows the rows the worker last
+/// published, so a peek never waits for the worker, Accessibility, or window focus. Zero
+/// capabilities, zero FFI, zero unsafe.
+namespace spaceman.runtime
+
+/// Turns the setting on or off, dropping cached rows and any open peek with it.
+priv fn agent_set_hud_on_modifier(
+    mut agent: AppLoop,
+    state: spaceman.ToggleState,
+) needs { LoopHost } {
+    let enabled = state.is_on()
+    if enabled && !agent.hud_on_modifier {
+        // Ask the worker for the first rows.
+        LoopHost.invalidate_events()
+    }
+    agent.hud_on_modifier = enabled
+    agent.input.set_hud_on_modifier(state)
+    if !enabled {
+        agent.peek_displays = .None
+    }
+}
+
+/// Caches the rows a worker result carries. A result without them (mid-drag) keeps the last ones.
+priv fn agent_sync_peek_displays(
+    mut agent: AppLoop,
+    move displays: Option<Vec<UiHudEvent.Display>>,
+) {
+    if !agent.hud_on_modifier {
+        agent.peek_displays = .None
+        return
+    }
+    if move displays is .Some(rows) {
+        agent.peek_displays = .Some(move rows)
+    }
+}
+
+/// What the supervisor's sample or interruption asks of the HUD.
+priv fn agent_hud_peek_changed(
+    mut agent: AppLoop,
+    change: Option<spaceman.InputSupervisor.HudPeek>,
+) needs { LoopHost } {
+    let .Some(peek) = change else {
+        return
+    }
+    if peek is .Release {
+        LoopHost.publish_hud_peek(.Release)
+        return
+    }
+    if agent_command_tab_open(agent) || agent.active_scrub.is_some() {
+        return
+    }
+    let .Some(rows) = agent.peek_displays.clone() else {
+        return
+    }
+    LoopHost.publish_hud_peek(if peek is .Hold {
+        .Hold { displays: move rows }
+    } else {
+        .Tap { displays: move rows }
+    })
+}

@@ -128,6 +128,7 @@ pub struct SettingsSnapshot {
     pub menu_bar_icon: spaceman.MenuBarIcon
     pub labs: spaceman.LabsConfig
     pub pause_on_builtin_display: bool
+    pub hud_on_modifier: bool = false
 }
 
 pub fn SettingsSnapshot.from_config(config: spaceman.config.Config) -> SettingsSnapshot {
@@ -141,6 +142,7 @@ pub fn SettingsSnapshot.from_config(config: spaceman.config.Config) -> SettingsS
         menu_bar_icon: config.menu_bar_icon()
         labs: config.labs()
         pause_on_builtin_display: config.pause_on_builtin_display()
+        hud_on_modifier: config.hud_on_modifier()
     }
 }
 
@@ -260,6 +262,7 @@ pub service LoopHost {
     fn publish_snapshot(move snapshot: UiAgentSnapshot, config: ConfigChange)
     fn publish_hud(move event: UiHudEvent)
     fn publish_hud_scrub(move scrub: UiHudScrub)
+    fn publish_hud_peek(move peek: UiHudPeek)
     fn publish_toast(move toast: UiHudEvent.Toast)
     fn publish_window_overlay(move news: UiWindowOverlay.News)
     fn publish_switcher(move state: UiSwitcherState) fails { LoopHost.Error }

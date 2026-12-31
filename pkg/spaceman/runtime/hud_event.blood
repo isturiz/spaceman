@@ -137,6 +137,15 @@ priv fn status_layouts(
     out
 }
 
+/// Which workspaces `hud_displays` lists in each row.
+@derive(Copy, Eq, Show)
+priv enum HudRowPolicy {
+    /// What the HUD draws, with the empty workspaces `settings.hud_empty` asks for.
+    Hud
+    /// The visible and occupied workspaces only: swipe stops and Desk Switcher desks.
+    Listed
+}
+
 /// The HUD for an action on `workspace`. `from` is the workspace a switch left on that
 /// workspace's display, so the HUD can start there.
 priv fn hud_for(
@@ -146,6 +155,21 @@ priv fn hud_for(
     from: Option<spaceman.WorkspaceId>,
     outputs: DisplayOutputs,
 ) -> UiHudEvent {
+    UiHudEvent {
+        workspace
+        kind
+        displays: hud_displays(runtime, workspace, from, outputs, .Hud)
+    }
+}
+
+/// Each display's row, as `policy` lists it, for an action on `workspace`.
+priv fn hud_displays(
+    runtime: WorkspaceRuntime,
+    workspace: spaceman.WorkspaceId,
+    from: Option<spaceman.WorkspaceId>,
+    outputs: DisplayOutputs,
+    policy: HudRowPolicy,
+) -> Vec<UiHudEvent.Display> {
     let visible = visible_workspaces(runtime, outputs)
     let all_displays = outputs.displays()
     let count = std.num.min(all_displays.len(), HUD_MAX_DISPLAYS)
@@ -165,8 +189,12 @@ priv fn hud_for(
         let portrait = HudMenuSection.shows_portrait(display)
         let orientation: DisplayOrientation = if portrait { .Portrait } else { .Landscape }
         let preview = hud_preview_rect(orientation)
+        let rows = match policy {
+            .Hud => hud_workspaces(runtime, display.id, current, outputs)
+            .Listed => listed_workspaces(runtime, display.id, current, outputs)
+        }
         let workspaces: Vec<UiHudEvent.Workspace> = []
-        for listed in listed_workspaces(runtime, display.id, current, outputs) {
+        for listed in rows {
             workspaces.push(HudMenuSection.hud_workspace(runtime, listed, preview))
         }
         displays.push(UiHudEvent.Display {
@@ -178,7 +206,7 @@ priv fn hud_for(
             portrait
         })
     }
-    UiHudEvent { workspace, kind, displays: move displays }
+    displays
 }
 
 priv fn HudMenuSection.display_position(

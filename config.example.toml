@@ -10,6 +10,12 @@ version = 1
 hud = true
 hud_style = "icons"
 hud_position = "bottom"
+# Which empty workspaces the HUD lists beside the visible and occupied ones: "none" (default),
+# "first" (the display's first one, as in the menu bar), or "all". Swipes never stop at them.
+# hud_empty = "none"
+# Show the HUD while the shortcuts' modifier (Option by default) is held alone, or briefly when it
+# is tapped. Follows [shortcuts] modifier and option_key. Off by default.
+# hud_on_modifier = false
 # How new windows split the workspace: "dwindle" (default, binary space partition along each
 # tile's longer side) or "columns" (side-by-side siblings).
 layout = "dwindle"

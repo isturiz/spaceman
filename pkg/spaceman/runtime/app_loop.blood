@@ -50,6 +50,10 @@ pub struct AppLoop {
     priv last_scrub_commit: Option<(str, spaceman.WorkspaceId)>
     /// Cached per-display HUD workspace rows for interactive scrubbing.
     priv scrub_displays: Option<Vec<UiHudEvent.Display>>
+    /// Whether the shortcuts' base modifier alone shows the HUD (`Config.hud_on_modifier`).
+    priv hud_on_modifier: bool
+    /// Cached per-display HUD rows for the base modifier to show.
+    priv peek_displays: Option<Vec<UiHudEvent.Display>>
     /// The Focus follows mouse Lab: hover focuses tiles, timed by `hover`.
     priv focus_follows_mouse: bool
     priv hover: HoverTracker
@@ -159,6 +163,7 @@ pub fn AppLoop.new(move init: AppLoopInit) -> AppLoop needs { LoopHost, spaceman
     let suppress_scroll = settings.trackpad_swipe_suppress_scroll
     let labs = settings.labs
     let pause_on_builtin = settings.pause_on_builtin_display
+    let hud_on_modifier = settings.hud_on_modifier
     let shortcuts = move settings.shortcuts
 
     let builtin_display = builtin_display_policy_default()
@@ -185,6 +190,7 @@ pub fn AppLoop.new(move init: AppLoopInit) -> AppLoop needs { LoopHost, spaceman
         )
     let overlay_lab: spaceman.OverlayLab = if labs.window_overlay { .Enabled } else { .Disabled }
     let input = spaceman.InputSupervisor.new(move hotkey_workspaces, move shortcuts, overlay_lab)
+    input.set_hud_on_modifier(if hud_on_modifier { .On } else { .Off })
     let hotkey_error: Option<str> = if !trusted {
         .Some(LoopHost.permission_required_error())
     } else if start_auto_paused
@@ -257,6 +263,8 @@ pub fn AppLoop.new(move init: AppLoopInit) -> AppLoop needs { LoopHost, spaceman
         scrub_spent_at: .None
         last_scrub_commit: .None
         scrub_displays: .None
+        hud_on_modifier
+        peek_displays: .None
         focus_follows_mouse: labs.focus_follows_mouse
         hover: hover_tracker_default()
         window_overlay: overlay_latch_default()
@@ -541,6 +549,7 @@ priv fn agent_drain_results(
                 agent_clear_ghost_displays(mut agent)
                 agent_clear_focus_cues(mut agent)
                 agent.scrub_displays = .None
+                agent.peek_displays = .None
                 agent.switcher_snapshot = .None
                 builtin_display_clear_auto_pause(mut agent.builtin_display)
                 LoopHost.set_status_automatic(.Off)
@@ -568,7 +577,7 @@ priv fn agent_drain_results(
             .Item { result } => move result
         }
         match move item {
-            .Status { result, focus_cues, scrub_displays, switcher } => {
+            .Status { result, focus_cues, scrub_displays, switcher, peek_displays } => {
                 if agent.automatic {
                     agent_handle_automatic_status(
                         mut agent,
@@ -576,6 +585,7 @@ priv fn agent_drain_results(
                         move focus_cues,
                         move scrub_displays,
                         move switcher,
+                        move peek_displays,
                     )
                 } else {
                     worker_dispatch_finish_command(mut agent.worker)
@@ -693,6 +703,7 @@ priv fn agent_handle_automatic_status(
     move focus_cues: UiFocusCues,
     move scrub_displays: Option<Vec<UiHudEvent.Display>>,
     move switcher: Option<UiSwitcherSnapshot>,
+    move peek_displays: Option<Vec<UiHudEvent.Display>>,
 ) needs { LoopHost } {
     worker_dispatch_finish_command(mut agent.worker)
     if agent.session_lock_noted
@@ -716,6 +727,7 @@ priv fn agent_handle_automatic_status(
     if agent_sync_scrub_displays(mut agent, move scrub_displays) {
         agent_clear_settled_scrub_commit(mut agent)
     }
+    agent_sync_peek_displays(mut agent, move peek_displays)
     if agent.command_tab.lab || agent.swipe_scrub {
         if move switcher is .Some(snapshot) {
             agent.switcher_snapshot = .Some(move snapshot)
@@ -863,6 +875,7 @@ priv fn agent_stop_automatic(mut agent: AppLoop) needs { LoopHost, spaceman.Inpu
     agent.automatic = false
     agent_cancel_active_scrub(mut agent)
     agent.scrub_displays = .None
+    agent.peek_displays = .None
     agent_sync_swipe_monitor(mut agent)
     agent_sync_option_click_guard(mut agent)
     agent.pending_automatic_start = false

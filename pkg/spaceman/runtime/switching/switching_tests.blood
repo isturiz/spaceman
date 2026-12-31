@@ -2118,6 +2118,51 @@ test "switching: menu workspaces includes first empty in configured order withou
     }
 }
 
+priv fn SwitchingSuite.hud_main(
+    runtime: WorkspaceRuntime,
+    policy: HudRowPolicy,
+) -> Vec<spaceman.WorkspaceId> {
+    let rows = hud_displays(runtime, spaceman.WorkspaceId.one(), .None, test_outputs(), policy)
+    let out: Vec<spaceman.WorkspaceId> = []
+    for display in rows {
+        if display.id == "main-id" {
+            for entry in display.workspaces {
+                out.push(entry.workspace)
+            }
+        }
+    }
+    out
+}
+
+test "switching: hud_empty adds empty workspaces to the hud but not to swipe stops" {
+    provide { Backend.Memory } {
+        let order = "workspace_order = [\"P\", \"Q\", 4, \"W\", \"E\"]"
+        let runtime = SwitchingSuite.keyboard_row(order)
+        let one = spaceman.WorkspaceId.one()
+        let four = spaceman.WorkspaceId.four()
+        let q = SwitchingSuite.named("Q")
+        let w = SwitchingSuite.named("W")
+        let e = SwitchingSuite.named("E")
+        let occupied = [q, w, e, one]
+        assert SwitchingSuite.hud_main(runtime, .Hud) == occupied
+
+        runtime.replace_config(SwitchingSuite.order_config("$order\nhud_empty = \"first\""))
+        assert SwitchingSuite.hud_main(runtime, .Hud) == [q, four, w, e, one]
+        assert SwitchingSuite.hud_main(runtime, .Listed) == occupied
+
+        // Every enabled workspace on Main in configured order; P is disabled, 6-10 live elsewhere.
+        runtime.replace_config(SwitchingSuite.order_config("$order\nhud_empty = \"all\""))
+        assert SwitchingSuite.hud_main(runtime, .Hud)
+            == [q, four, w, e, one, spaceman.WorkspaceId.two(), spaceman.WorkspaceId.three(), test_ws(5)]
+        assert SwitchingSuite.hud_main(runtime, .Listed) == occupied
+        assert SwitchingSuite.listed_main(runtime) == occupied
+
+        // A switch's own HUD lists them too.
+        let hud = hud_for(runtime, one, .Workspace, .None, test_outputs())
+        assert hud.display_of(four).is_some()
+    }
+}
+
 // ---------------------------------------------------------------------------
 // workspace_steps.rs (7 tests)
 // ---------------------------------------------------------------------------

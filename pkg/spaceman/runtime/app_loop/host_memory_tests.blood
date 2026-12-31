@@ -103,6 +103,7 @@ pub struct FakeLoopHostState {
     priv snapshots: Vec<(UiAgentSnapshot, ConfigChange)>
     priv hud_events: Vec<UiHudEvent>
     priv hud_scrubs: Vec<UiHudScrub>
+    priv hud_peeks: Vec<UiHudPeek>
     priv toasts: Vec<UiHudEvent.Toast>
     priv overlay_news: Vec<UiWindowOverlay.News>
     priv switcher_states: Vec<UiSwitcherState>
@@ -209,6 +210,7 @@ priv fn fake_loop_host_state_new() -> FakeLoopHostState {
         snapshots: []
         hud_events: []
         hud_scrubs: []
+        hud_peeks: []
         toasts: []
         overlay_news: []
         switcher_states: []
@@ -253,6 +255,7 @@ pub service LoopHost.TestControl {
     fn take_cancelled_at_send() -> Vec<bool>
     fn recorded_logs() -> Vec<str>
     fn recorded_hud_scrubs() -> Vec<UiHudScrub>
+    fn recorded_hud_peeks() -> Vec<UiHudPeek>
     fn recorded_toasts() -> Vec<UiHudEvent.Toast>
     fn recorded_overlay_news() -> Vec<UiWindowOverlay.News>
     fn allowed_termination_count() -> u64
@@ -670,6 +673,15 @@ pub layer LoopHost.Memory: LoopHost, LoopHost.TestControl {
         }
     }
 
+    fn publish_hud_peek(move peek: UiHudPeek) {
+        let slot: Option<UiHudPeek> = .Some(move peek)
+        state.with_mutex { mut s =>
+            if slot.take() is .Some(item) {
+                s.hud_peeks.push(move item)
+            }
+        }
+    }
+
     fn publish_toast(move toast: UiHudEvent.Toast) {
         let slot: Option<UiHudEvent.Toast> = .Some(move toast)
         state.with_mutex { mut s =>
@@ -896,6 +908,10 @@ pub layer LoopHost.Memory: LoopHost, LoopHost.TestControl {
 
     fn recorded_hud_scrubs() -> Vec<UiHudScrub> {
         state.with_mutex { s => s.hud_scrubs.clone() }
+    }
+
+    fn recorded_hud_peeks() -> Vec<UiHudPeek> {
+        state.with_mutex { s => s.hud_peeks.clone() }
     }
 
     fn recorded_toasts() -> Vec<UiHudEvent.Toast> {

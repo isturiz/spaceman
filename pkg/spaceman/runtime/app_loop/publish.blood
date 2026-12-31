@@ -89,6 +89,7 @@ priv fn agent_apply_settings(
     let menu_bar_icon = settings.menu_bar_icon
     let labs = settings.labs
     let pause_on_builtin = settings.pause_on_builtin_display
+    let hud_on_modifier = settings.hud_on_modifier
     let shortcuts = move settings.shortcuts
 
     agent.hud = hud
@@ -122,6 +123,7 @@ priv fn agent_apply_settings(
     hover_tracker_interrupt(mut agent.hover)
     let overlay_lab: spaceman.OverlayLab = if labs.window_overlay { .Enabled } else { .Disabled }
     agent.input.set_overlay_lab(overlay_lab)
+    agent_set_hud_on_modifier(mut agent, if hud_on_modifier { .On } else { .Off })
     agent_set_command_tab_lab(mut agent, if labs.command_tab { .On } else { .Off })
     if !agent.command_tab.lab && !agent.swipe_scrub {
         agent.switcher_snapshot = .None

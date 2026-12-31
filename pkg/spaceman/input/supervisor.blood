@@ -1,7 +1,7 @@
 /// The main thread's keyboard as one state machine: Spaceman's global hotkeys, the passive key
 /// tap that checks macOS delivered them, Secure Event Input pausing them, the holds Settings >
-/// Shortcuts and the setup tour put on them, and the modifier chord the Window overlay Lab
-/// watches.
+/// Shortcuts and the setup tour put on them, the modifier chord the Window overlay Lab watches,
+/// and the base modifier alone that shows the Workspace HUD.
 ///
 /// It is pure. Every reading and side effect goes through the `InputPort` service and every call
 /// takes the time, so tests drive it with an in-memory layer and a stepped clock. Zero
@@ -162,6 +162,17 @@ impl std.Default for InputSupervisor.Pressed {
     fn default() -> InputSupervisor.Pressed { InputSupervisor.Pressed {} }
 }
 
+/// What the shortcuts' base modifier, held or tapped alone, asks of the Workspace HUD.
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum InputSupervisor.HudPeek {
+    /// Held long enough: show the HUD until `Release`.
+    Hold
+    /// Let go sooner: show the HUD briefly.
+    Tap
+    /// Let go after a `Hold`, or used in a shortcut: the HUD may leave.
+    Release
+}
+
 /// A press macOS saw but never delivered.
 @derive(Eq, Show)
 pub struct InputSupervisor.Healed {
@@ -190,6 +201,10 @@ pub struct InputSupervisor {
     /// `[labs] window_overlay`, and whether its chord is held long enough to show it.
     priv overlay_lab: OverlayLab
     priv overlay: OverlayHold
+    /// `settings.hud_on_modifier`, and whether the base modifier is held long enough to show the
+    /// Workspace HUD.
+    priv hud_on_modifier: ToggleState
+    priv hud_hold: OverlayHold
 }
 
 /// Creates a stopped supervisor for `workspaces` and `shortcuts`.
@@ -212,6 +227,8 @@ pub fn InputSupervisor.new(
         last_unknown_option_side: .None
         overlay_lab
         overlay: OverlayHold.new()
+        hud_on_modifier: .Off
+        hud_hold: OverlayHold.new()
     }
 }
 
@@ -503,8 +520,19 @@ priv fn InputSupervisor.sample_overlay(
     let pointer = InputPort.modifiers()
     // The built-in Move shortcuts' chord: the base modifier with Shift.
     let chord = supervisor.shortcuts.modifier.with_shift()
+    let held = InputSupervisor.held_for(supervisor, chord, pointer)
+    supervisor.overlay.sample(now, gate, chord, held, pointer.mouse)
+}
+
+/// The modifiers held as `chord` counts them: a plain Option chord ignores the Option key that
+/// `[shortcuts] option_key` leaves for typing.
+priv fn InputSupervisor.held_for(
+    supervisor: InputSupervisor,
+    chord: Modifiers,
+    pointer: InputPort.PointerModifiers,
+) -> Modifiers {
     let option_key = supervisor.shortcuts.option_key
-    let held = if !(option_key is .Both)
+    if !(option_key is .Both)
         && chord.option
         && !chord.control
         && !chord.command
@@ -515,7 +543,69 @@ priv fn InputSupervisor.sample_overlay(
     } else {
         pointer.modifiers
     }
-    supervisor.overlay.sample(now, gate, chord, held, pointer.mouse)
+}
+
+/// Turns `settings.hud_on_modifier` sampling on or off.
+pub fn InputSupervisor.set_hud_on_modifier(mut supervisor: InputSupervisor, state: ToggleState) {
+    supervisor.hud_on_modifier = state
+}
+
+/// Current hold state of the base modifier alone.
+pub fn InputSupervisor.hud_hold(supervisor: InputSupervisor) -> OverlayHold {
+    supervisor.hud_hold
+}
+
+/// Samples the shortcuts' base modifier: `.Hold` once held alone long enough, `.Tap` when let go
+/// before that, `.Release` when a hold ends or when tiling, the setting, or the hotkeys turn off.
+/// Shift may join it, since the Move shortcuts add it, unless the Window overlay Lab uses that
+/// chord.
+pub fn InputSupervisor.sample_hud(
+    mut supervisor: InputSupervisor,
+    now: std.time.Instant,
+    mode: AutomaticMode,
+) -> Option<InputSupervisor.HudPeek> needs { InputPort } {
+    let gate: OverlayHold.Gate =
+        if mode is .Active && supervisor.hud_on_modifier.is_on() && supervisor.keys is .Live {
+            .Enabled
+        } else {
+            .Disabled
+        }
+    if gate is .Disabled && supervisor.hud_hold.is_idle() {
+        return .None
+    }
+    let pointer = InputPort.modifiers()
+    let chord = supervisor.shortcuts.modifier
+    let counted = InputSupervisor.held_for(supervisor, chord, pointer)
+    let held = if supervisor.overlay_lab is .Disabled {
+        Modifiers { shift: chord.shift && counted.shift, ..counted }
+    } else {
+        counted
+    }
+    let was_armed = supervisor.hud_hold.is_armed()
+    match supervisor.hud_hold.sample(now, gate, chord, held, pointer.mouse) {
+        .Some(.Show) => .Some(.Hold)
+        .Some(.Hide) => .Some(.Release)
+        .Some(.Warm) => .None
+        .None => if was_armed && gate is .Enabled && supervisor.hud_hold.is_idle() {
+            .Some(.Tap)
+        } else {
+            .None
+        }
+    }
+}
+
+/// A key press or hotkey: the base modifier was part of a shortcut.
+pub fn InputSupervisor.interrupt_hud(
+    mut supervisor: InputSupervisor,
+    now: std.time.Instant,
+) -> Option<InputSupervisor.HudPeek> {
+    if !supervisor.hud_on_modifier.is_on() {
+        return .None
+    }
+    match supervisor.hud_hold.interrupt(now) {
+        .Some(_) => .Some(.Release)
+        .None => .None
+    }
 }
 
 /// A key press or hotkey: the overlay's chord was part of a shortcut.

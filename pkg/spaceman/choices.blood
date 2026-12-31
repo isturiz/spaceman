@@ -151,6 +151,39 @@ pub fn HudPosition.parse(value: str) -> Option<HudPosition> {
     else { .None }
 }
 
+/// Which empty workspaces the Workspace HUD lists beside the visible and occupied ones:
+/// `settings.hud_empty`.
+@derive(Copy, Eq, Ord, Hash, Show)
+pub enum HudEmpty {
+    /// None but the visible one.
+    Hidden
+    /// The display's first one too, as in the status menu.
+    First
+    /// Every enabled one on the display.
+    All
+}
+
+pub fn HudEmpty.default() -> HudEmpty { .Hidden }
+
+impl std.Default for HudEmpty {
+    fn default() -> HudEmpty { .Hidden }
+}
+
+pub fn HudEmpty.to_str(empty: HudEmpty) -> str {
+    match empty {
+        .Hidden => "none"
+        .First => "first"
+        .All => "all"
+    }
+}
+
+pub fn HudEmpty.parse(value: str) -> Option<HudEmpty> {
+    if value == "none" { .Some(.Hidden) }
+    else if value == "first" { .Some(.First) }
+    else if value == "all" { .Some(.All) }
+    else { .None }
+}
+
 /// Whether Spaceman moves the pointer when an explicit focus action lands elsewhere.
 @derive(Copy, Eq, Ord, Hash, Show)
 pub enum MouseFollowsFocus {

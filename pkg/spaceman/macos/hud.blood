@@ -118,6 +118,8 @@ pub struct Hud.Flow {
     priv drawn: bool
     priv hovered: bool
     priv menu_open: bool
+    /// The shortcuts' base modifier is held alone (`settings.hud_on_modifier`).
+    priv peeked: bool
     priv scrub: Option<Hud.ScrubVisual>
     priv visited_empty: std.BTreeSet<spaceman.WorkspaceId>
 }
@@ -133,6 +135,7 @@ pub fn Hud.Flow.new(state: spaceman.ToggleState) -> Hud.Flow {
         drawn: false
         hovered: false
         menu_open: false
+        peeked: false
         scrub: .None
         visited_empty: std.BTreeSet.new<spaceman.WorkspaceId>()
     }
@@ -163,7 +166,7 @@ pub fn Hud.Flow.is_scrubbing(flow: Hud.Flow) -> bool {
 }
 
 pub fn Hud.Flow.is_held(flow: Hud.Flow) -> bool {
-    flow.hovered || flow.menu_open || flow.scrub is .Some(_)
+    flow.hovered || flow.menu_open || flow.peeked || flow.scrub is .Some(_)
 }
 
 /// Marks that the native panel has drawn its initial frame at `from`.
@@ -356,6 +359,23 @@ pub fn Hud.Flow.set_menu_open(
     Hud.Flow.finish_hold_update(mut flow, was_active, active, now_ms)
 }
 
+/// Tracks the shortcuts' base modifier held alone, so the capsule stays until it is let go.
+pub fn Hud.Flow.set_peeked(
+    mut flow: Hud.Flow,
+    state: spaceman.ToggleState,
+    now_ms: u64,
+) -> bool {
+    let active = state.is_on()
+    let has_workspaces = flow.content is .Some(.Workspaces)
+    if flow.stage is .Hidden || (active && !has_workspaces) {
+        flow.peeked = false
+        return false
+    }
+    let was_active = flow.is_held()
+    flow.peeked = active
+    Hud.Flow.finish_hold_update(mut flow, was_active, active, now_ms)
+}
+
 /// Shows or updates the workspace capsule for `row`.
 pub fn Hud.Flow.trigger(
     mut flow: Hud.Flow,
@@ -376,6 +396,7 @@ pub fn Hud.Flow.trigger(
         flow.drawn = false
         flow.hovered = false
         flow.menu_open = false
+        flow.peeked = false
         flow.visited_empty.clear()
     } else if flow.fresh {
         if flow.drawn {
@@ -420,6 +441,7 @@ pub fn Hud.Flow.scrub_update(
         flow.drawn = false
         flow.hovered = false
         flow.menu_open = false
+        flow.peeked = false
         flow.visited_empty.clear()
     } else {
         if flow.fresh && flow.drawn {
@@ -503,6 +525,7 @@ pub fn Hud.Flow.trigger_toast(
     flow.from = .None
     flow.hovered = false
     flow.menu_open = false
+    flow.peeked = false
     flow.scrub = .None
     flow.visited_empty.clear()
     flow.stage = .Shown { hide_at_ms: std.u64.saturating_add(now_ms, HUD_TOAST_HOLD_MS) }
@@ -534,6 +557,7 @@ pub fn Hud.Flow.tick(mut flow: Hud.Flow, now_ms: u64) -> Hud.Tick {
                 flow.stage = .Hidden
                 flow.hovered = false
                 flow.menu_open = false
+                flow.peeked = false
                 flow.visited_empty.clear()
                 .Gone
             } else {
@@ -602,6 +626,7 @@ pub fn Hud.Flow.set_enabled(
     {
         flow.hovered = false
         flow.menu_open = false
+        flow.peeked = false
         Hud.Flow.leave(mut flow, now_ms)
         return true
     }
@@ -613,6 +638,7 @@ pub fn Hud.Flow.dismiss(mut flow: Hud.Flow) {
     flow.stage = .Hidden
     flow.hovered = false
     flow.menu_open = false
+    flow.peeked = false
     flow.scrub = .None
     flow.visited_empty.clear()
 }

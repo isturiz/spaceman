@@ -19,6 +19,12 @@ test "config choice enums round-trip their names and defaults" {
     assert HudPosition.parse(HudPosition.Top.to_str()) == .Some(.Top)
     assert HudPosition.parse("left").is_none()
 
+    assert HudEmpty.default() == .Hidden
+    assert HudEmpty.parse("none") == .Some(.Hidden)
+    assert HudEmpty.parse(HudEmpty.First.to_str()) == .Some(.First)
+    assert HudEmpty.parse(HudEmpty.All.to_str()) == .Some(.All)
+    assert HudEmpty.parse("hidden").is_none()
+
     assert MouseFollowsFocus.default() == .Off
     assert MouseFollowsFocus.parse(MouseFollowsFocus.Display.to_str()) == .Some(.Display)
     assert MouseFollowsFocus.parse(MouseFollowsFocus.Window.to_str()) == .Some(.Window)

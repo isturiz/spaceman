@@ -38,6 +38,7 @@ priv fn agent_timer_tolerance_input(agent: AppLoop) -> TimerToleranceInput {
         || agent.next_restore_retry.is_some()
     let automatic_interactive = if agent.automatic {
         let overlay = agent.input.overlay_hold()
+        let hud_hold = agent.input.hud_hold()
         let opening_active = match agent.opening_until {
             .Some(until) => spaceman.instant_lt(now, until)
             .None => false
@@ -55,6 +56,8 @@ priv fn agent_timer_tolerance_input(agent: AppLoop) -> TimerToleranceInput {
             || agent.command_tab.switcher.is_active()
             || overlay.is_armed()
             || overlay.is_shown()
+            || hud_hold.is_armed()
+            || hud_hold.is_shown()
             || agent.activation_refresh_at.is_some()
             || agent.observation_recheck.is_some()
             || opening_active

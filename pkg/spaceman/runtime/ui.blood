@@ -207,6 +207,17 @@ pub fn UiHudEvent.display_of(
     .None
 }
 
+/// The Workspace HUD shown by the shortcuts' base modifier alone (`settings.hud_on_modifier`).
+@derive(Eq, Show)
+pub enum UiHudPeek {
+    /// The modifier is held: show `displays` until `Release`.
+    Hold { displays: Vec<UiHudEvent.Display> }
+    /// The modifier was tapped: show `displays` as briefly as after a switch.
+    Tap { displays: Vec<UiHudEvent.Display> }
+    /// The modifier was let go or used in a shortcut: auto-dismiss resumes.
+    Release
+}
+
 /// Interactive finger-tracked HUD scrub update (`[labs] swipe_scrub`, #831).
 @derive(Eq, Show)
 pub enum UiHudScrub {

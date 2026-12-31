@@ -356,9 +356,9 @@ priv fn switcher_snapshot(
         .Some(entry) => .Some(entry.identity)
         .None => .None
     }
-    let hud = hud_for(runtime, spaceman.WorkspaceId.one(), .Workspace, .None, outputs)
+    let rows = hud_displays(runtime, spaceman.WorkspaceId.one(), .None, outputs, .Listed)
     let displays: Vec<UiSwitcherDisplay> = []
-    for display in move hud.displays {
+    for display in move rows {
         let display_visible = display.visible
         let portrait = display.portrait
         let id = move display.id

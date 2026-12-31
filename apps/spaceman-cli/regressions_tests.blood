@@ -759,3 +759,31 @@ test "config_edits_and_show_preserve_per_display_gaps_and_omit_when_absent" {
         assert inline_parsed.display_gaps_for(.Main) == .Some(spaceman.Spacing.Gaps { top: .Some(40) })
     }
 }
+
+test "cli edits keep hud_empty and hud_on_modifier and config show prints them only when set" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.with_prefix("spaceman-cli-hud-empty")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = std.path.join(tmp.path(), "cfg")
+        let path = std.path.join(dir, "config.toml")
+        write_test_config(dir, path, "version = 1\n[settings]\nhud_empty = \"all\"\nhud_on_modifier = true\n")?
+
+        assert run_command_at(path, "config", ["set", "layout", "columns"])?.exit_code == 0
+        assert run_command_at(path, "rules", ["add", "--app", "com.example.App", "--float"])?.exit_code == 0
+        let parsed = spaceman.config.Config.parse(std.sys.Fs.read_text(path)?)?
+        assert parsed.layout() == .Columns
+        assert parsed.hud_empty() == .All
+        assert parsed.hud_on_modifier()
+
+        let shown = spaceman.config.Config.parse(require_stdout(run_command_at(path, "config", ["show"])?)?)?
+        assert shown.hud_empty() == .All
+        assert shown.hud_on_modifier()
+        let json = parse_stdout_json(run_command_at(path, "config", ["show", "--json"])?)?.get("settings")?
+        assert json.get("hud_empty")?.as_str() == .Some("all")
+        assert json.get("hud_on_modifier")?.as_bool() == .Some(true)
+
+        write_test_config(dir, path, "version = 1\n[settings]\nhud = false\n")?
+        assert !require_stdout(run_command_at(path, "config", ["show"])?)?.contains("hud_empty")
+        assert !require_stdout(run_command_at(path, "config", ["show", "--json"])?)?.contains("hud_on_modifier")
+    }
+}

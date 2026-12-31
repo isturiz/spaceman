@@ -18,6 +18,8 @@ priv fn agent_hotkey_delivered(
     let overlay = pressed.overlay
     let run = move pressed.run
     agent_window_overlay_changed(mut agent, overlay)
+    let peek = agent.input.interrupt_hud(LoopHost.now())
+    agent_hud_peek_changed(mut agent, peek)
     if move run is .Some(action) {
         agent_queue_worker_input(mut agent, .Action { action: move action })
     }
@@ -37,9 +39,13 @@ priv fn agent_key_event(
         agent.ui_dirty = true
     }
     agent_window_overlay_changed(mut agent, overlay)
+    if event is .OptionChord {
+        let peek = agent.input.interrupt_hud(LoopHost.now())
+        agent_hud_peek_changed(mut agent, peek)
+    }
 }
 
-/// Reads Secure Input and the Window overlay's chord.
+/// Reads Secure Input, the Window overlay's chord, and the base modifier that shows the HUD.
 priv fn agent_tick_input(mut agent: AppLoop) needs { LoopHost, spaceman.InputPort } {
     let secure_before = agent.input.secure_input()
     let mode = agent_automatic_mode(agent)
@@ -48,6 +54,8 @@ priv fn agent_tick_input(mut agent: AppLoop) needs { LoopHost, spaceman.InputPor
         agent.ui_dirty = true
     }
     agent_window_overlay_changed(mut agent, overlay)
+    let peek = agent.input.sample_hud(LoopHost.now(), mode)
+    agent_hud_peek_changed(mut agent, peek)
 }
 
 /// While tiling: registers the hotkeys again after a layout change or an undelivered press, and

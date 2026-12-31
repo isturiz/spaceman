@@ -5,7 +5,7 @@
 /// referencing user files, titles, or `AXDocument` values.
 namespace spaceman_agent
 
-priv const PREVIEW_SCENE_NAMES: [str; 49] = [
+priv const PREVIEW_SCENE_NAMES: [str; 50] = [
     "status-full",
     "status-compact",
     "status-paused",
@@ -13,6 +13,7 @@ priv const PREVIEW_SCENE_NAMES: [str; 49] = [
     "hud-icons",
     "hud-layouts",
     "hud-empty",
+    "hud-empty-all",
     "hud-fullscreen",
     "hud-many",
     "hud-scrub",
@@ -461,6 +462,40 @@ priv fn build_preview_spec(name: str) -> Option<PreviewSpec> {
                     command: preview_hud_command(.Icons, preview_ws(3u8), .None, move rows)
                 }
                 width_pt: 640u32
+                height_pt: 180u32
+            })
+        }
+        "hud-empty-all" => {
+            // Workspaces 1-10 with `settings.hud_empty = "all"`: 7 and 10 are free.
+            let bundles: [str; 6] = [
+                BUNDLE_TERMINAL,
+                BUNDLE_SAFARI,
+                BUNDLE_NOTES,
+                BUNDLE_MESSAGES,
+                BUNDLE_MAIL,
+                BUNDLE_FINDER,
+            ]
+            let rows: Vec<spaceman.runtime.UiHudEvent.Workspace> = []
+            for number in 1u8..11u8 {
+                let key = number.to_u64()
+                let tiles: Vec<spaceman.runtime.UiHudEvent.Tile> = if number == 7u8 || number == 10u8 {
+                    []
+                } else {
+                    [preview_tile(key, preview_rect(0, 0, 1500, 1100), bundles[key % bundles.len()])]
+                }
+                rows.push(spaceman.runtime.UiHudEvent.Workspace {
+                    workspace: preview_ws(number)
+                    fullscreen: false
+                    front_tile: .None
+                    tiles: move tiles
+                    floating: []
+                })
+            }
+            .Some(PreviewSpec {
+                scene: .Hud {
+                    command: preview_hud_command(.Icons, preview_ws(1u8), .None, move rows)
+                }
+                width_pt: 820u32
                 height_pt: 180u32
             })
         }

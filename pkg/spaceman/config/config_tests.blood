@@ -933,3 +933,19 @@ test "per-display gaps reject invalid selectors, types, unknown fields, and out-
         assert error.message.contains("`gaps`, `displays`")
     }
 }
+
+test "parses hud_empty and hud_on_modifier with quiet defaults" {
+    assert Config.default().hud_empty() == .Hidden
+    assert !Config.default().hud_on_modifier()
+    assert Config.parse("version = 1\n[settings]\nhud = true\n")?.hud_empty() == .Hidden
+    let choices: [spaceman.HudEmpty; 3] = [.Hidden, .First, .All]
+    for choice in choices {
+        let label = choice.to_str()
+        let source = "version = 1\n[settings]\nhud_empty = \"$label\"\n"
+        assert Config.parse(source)?.hud_empty() == choice
+    }
+    assert Config.parse("version = 1\n[settings]\nhud_on_modifier = true\n")?.hud_on_modifier()
+    assert (try Config.parse("version = 1\n[settings]\nhud_empty = \"some\"\n")).is_err()
+    assert (try Config.parse("version = 1\n[settings]\nhud_empty = true\n")).is_err()
+    assert (try Config.parse("version = 1\n[settings]\nhud_on_modifier = \"right\"\n")).is_err()
+}

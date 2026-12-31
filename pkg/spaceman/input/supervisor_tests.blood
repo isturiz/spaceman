@@ -1380,3 +1380,83 @@ test "sided option_key keeps ctrl+alt on either side, gates overlay, and rolls b
         assert input.state() == .Normal
     }
 }
+
+priv fn sample_supervisor_pointer(
+    modifiers: Modifiers,
+    option_side: OptionSide,
+) -> InputPort.PointerModifiers {
+    InputPort.PointerModifiers { modifiers, mouse: .Up, option_side }
+}
+
+test "the base modifier alone holds or taps the hud and yields to shortcuts" {
+    provide { InputPort.Memory } {
+        let start = sample_supervisor_start_instant()
+        let input = sample_supervisor_started(
+            Shortcuts { option_key: .Right, ..Shortcuts.default() },
+        )?
+        let none = sample_supervisor_pointer(Modifiers.default(), .None)
+        let right = sample_supervisor_pointer(Modifiers.OPTION, .Right)
+
+        // The setting is off: nothing.
+        InputPort.TestControl.set_pointer(right)
+        assert input.sample_hud(start, .Active) == .None
+        assert input.sample_hud(sample_supervisor_at(start, 500), .Active) == .None
+        assert input.interrupt_hud(sample_supervisor_at(start, 500)) == .None
+        input.set_hud_on_modifier(.On)
+
+        // Held: shown until let go. Adding Shift for a Move shortcut keeps it.
+        assert input.sample_hud(sample_supervisor_at(start, 1_000), .Active) == .None
+        assert input.sample_hud(sample_supervisor_at(start, 1_150), .Active) == .Some(.Hold)
+        InputPort.TestControl.set_pointer(sample_supervisor_pointer(Modifiers.OPTION.with_shift(), .Right))
+        assert input.sample_hud(sample_supervisor_at(start, 3_000), .Active) == .None
+        InputPort.TestControl.set_pointer(none)
+        assert input.sample_hud(sample_supervisor_at(start, 3_025), .Active) == .Some(.Release)
+
+        // Tapped: shown briefly.
+        InputPort.TestControl.set_pointer(right)
+        assert input.sample_hud(sample_supervisor_at(start, 4_000), .Active) == .None
+        InputPort.TestControl.set_pointer(none)
+        assert input.sample_hud(sample_supervisor_at(start, 4_050), .Active) == .Some(.Tap)
+
+        // The Option key left for typing never shows it.
+        InputPort.TestControl.set_pointer(sample_supervisor_pointer(Modifiers.OPTION, .Left))
+        assert input.sample_hud(sample_supervisor_at(start, 5_000), .Active) == .None
+        assert input.sample_hud(sample_supervisor_at(start, 5_500), .Active) == .None
+        InputPort.TestControl.set_pointer(none)
+        assert input.sample_hud(sample_supervisor_at(start, 5_525), .Active) == .None
+
+        // A shortcut ends a hold, and letting go afterwards is no tap.
+        InputPort.TestControl.set_pointer(right)
+        assert input.sample_hud(sample_supervisor_at(start, 6_000), .Active) == .None
+        assert input.sample_hud(sample_supervisor_at(start, 6_150), .Active) == .Some(.Hold)
+        assert input.interrupt_hud(sample_supervisor_at(start, 6_200)) == .Some(.Release)
+        assert input.sample_hud(sample_supervisor_at(start, 6_900), .Active) == .None
+        InputPort.TestControl.set_pointer(none)
+        assert input.sample_hud(sample_supervisor_at(start, 6_925), .Active) == .None
+
+        // Pausing or holding the hotkeys off for a recording ends it.
+        InputPort.TestControl.set_pointer(right)
+        assert input.sample_hud(sample_supervisor_at(start, 10_000), .Active) == .None
+        assert input.sample_hud(sample_supervisor_at(start, 10_150), .Active) == .Some(.Hold)
+        assert input.sample_hud(sample_supervisor_at(start, 10_200), .Paused) == .Some(.Release)
+        assert input.sample_hud(sample_supervisor_at(start, 10_900), .Paused) == .None
+    }
+}
+
+test "the hud leaves option+shift to the window overlay lab when it is on" {
+    provide { InputPort.Memory } {
+        let start = sample_supervisor_start_instant()
+        let input = sample_supervisor_started(Shortcuts.default())?
+        input.set_hud_on_modifier(.On)
+        InputPort.TestControl.set_pointer(sample_supervisor_pointer(Modifiers.OPTION.with_shift(), .Unknown))
+        assert input.sample_hud(start, .Active) == .None
+        assert input.sample_hud(sample_supervisor_at(start, 150), .Active) == .Some(.Hold)
+
+        InputPort.TestControl.set_pointer(sample_supervisor_pointer(Modifiers.default(), .None))
+        assert input.sample_hud(sample_supervisor_at(start, 200), .Active) == .Some(.Release)
+        input.set_overlay_lab(.Enabled)
+        InputPort.TestControl.set_pointer(sample_supervisor_pointer(Modifiers.OPTION.with_shift(), .Unknown))
+        assert input.sample_hud(sample_supervisor_at(start, 5_000), .Active) == .None
+        assert input.sample_hud(sample_supervisor_at(start, 5_500), .Active) == .None
+    }
+}

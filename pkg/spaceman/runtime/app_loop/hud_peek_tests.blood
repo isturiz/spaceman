@@ -1,0 +1,107 @@
+/// `settings.hud_on_modifier` through `AppLoop`: cached rows, hold, tap, shortcut, and live reload.
+namespace spaceman.runtime
+
+@derive(Copy)
+priv struct HudPeekSuite {
+}
+
+priv fn HudPeekSuite.row(count: u8) -> UiHudEvent.Display {
+    let workspaces: Vec<UiHudEvent.Workspace> = []
+    for i in 0..count.to_u64() {
+        workspaces.push(UiHudEvent.Workspace {
+            workspace: test_ws((i + 1).to_u8())
+            fullscreen: false
+            front_tile: .None
+            tiles: []
+            floating: []
+        })
+    }
+    UiHudEvent.Display {
+        id: "main-id"
+        visible: .Some(spaceman.WorkspaceId.one())
+        from: .None
+        workspaces: move workspaces
+        order: []
+        portrait: false
+    }
+}
+
+priv fn HudPeekSuite.status(count: u8) -> WorkerResult {
+    let status = test_empty_status()
+    status.active = [spaceman.WorkspaceId.one(), test_ws(6)]
+    .Status {
+        result: .Ok(move status)
+        focus_cues: UiFocusCues.default()
+        scrub_displays: .None
+        switcher: .None
+        peek_displays: .Some([HudPeekSuite.row(count)])
+    }
+}
+
+priv fn HudPeekSuite.press(
+    held: spaceman.ToggleState,
+) needs { AppLoopInputPort.TestControl } {
+    AppLoopInputPort.TestControl.set_pointer_modifiers(spaceman.InputPort.PointerModifiers {
+        modifiers: if held.is_on() { spaceman.Modifiers.OPTION } else { spaceman.Modifiers.default() }
+        mouse: .Up
+    })
+}
+
+test "hud_peek: holding shows cached rows, a hotkey releases, a tap shows briefly, and reload stops it" {
+    provide { LoopHost.Memory, AppLoopInputPort.Memory } {
+        let init = app_loop_test_init()
+        init.settings.hud_on_modifier = true
+        let agent = AppLoop.new(move init)
+        let _ = LoopHost.TestControl.take_worker_commands()
+        LoopHost.TestControl.push_worker_result(HudPeekSuite.status(10))
+        assert agent.tick() == .Continue
+        app_loop_test_settle_boot(mut agent)
+        assert agent.peek_displays.is_some()
+
+        // Hold: the last published rows, without a worker command.
+        HudPeekSuite.press(.On)
+        assert agent.tick() == .Continue
+        assert agent_timer_tolerance_input(agent).automatic_interactive
+        LoopHost.TestControl.advance_clock(spaceman.duration_from_ms(150))
+        assert agent.tick() == .Continue
+        let held = LoopHost.TestControl.recorded_hud_peeks()
+        assert held.len() == 1
+        assert held[0] is .Hold { displays } && displays[0].workspaces.len() == 10
+        assert LoopHost.TestControl.take_worker_commands().is_empty()
+
+        // A hotkey lets go of it at once, and letting go of the key adds nothing.
+        LoopHost.TestControl.push_action(.Hotkey { id: 999 })
+        assert agent.tick() == .Continue
+        HudPeekSuite.press(.Off)
+        assert agent.tick() == .Continue
+        let released = LoopHost.TestControl.recorded_hud_peeks()
+        assert released.len() == 2
+        assert released[1] is .Release
+
+        // Tap.
+        LoopHost.TestControl.advance_clock(spaceman.duration_from_secs(3))
+        HudPeekSuite.press(.On)
+        assert agent.tick() == .Continue
+        HudPeekSuite.press(.Off)
+        assert agent.tick() == .Continue
+        let tapped = LoopHost.TestControl.recorded_hud_peeks()
+        assert tapped.len() == 3
+        assert tapped[2] is .Tap
+
+        // Turning the setting off drops the rows and ends an open hold.
+        HudPeekSuite.press(.On)
+        assert agent.tick() == .Continue
+        LoopHost.TestControl.advance_clock(spaceman.duration_from_ms(150))
+        assert agent.tick() == .Continue
+        agent_apply_settings(
+            mut agent,
+            SettingsSnapshot.from_config(spaceman.config.Config.default()),
+        )
+        assert agent.peek_displays is .None
+        assert agent.tick() == .Continue
+        let stopped = LoopHost.TestControl.recorded_hud_peeks()
+        assert stopped.len() == 5
+        assert stopped[3] is .Hold
+        assert stopped[4] is .Release
+    }
+}

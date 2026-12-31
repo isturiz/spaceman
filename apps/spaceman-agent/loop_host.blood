@@ -459,6 +459,51 @@ priv fn publish_hud_event(
     }
 }
 
+/// Shows the HUD rows of a base-modifier peek, held open for `.Hold`, or lets go of them.
+priv fn publish_hud_peek_in_state(
+    mut s: MainHostState,
+    move peek: spaceman.runtime.UiHudPeek,
+    now_ms: u64,
+    motion: spaceman.macos.MotionPolicy,
+) -> Option<spaceman.macos.Hud.Command> {
+    let hold: spaceman.ToggleState = if peek is .Hold { .On } else { .Off }
+    let command: Option<spaceman.macos.Hud.Command> = match move peek {
+        .Hold { displays } | .Tap { displays } => publish_hud_event_in_state(
+            mut s,
+            spaceman.runtime.UiHudEvent {
+                workspace: spaceman.WorkspaceId.one()
+                kind: .Workspace
+                displays: move displays
+            },
+            now_ms,
+            motion,
+        )
+        .Release => .None
+    }
+    for i in 0..s.hud_slots.len() {
+        let _ = s.hud_slots[i].flow.set_peeked(hold, now_ms)
+    }
+    command
+}
+
+priv fn publish_hud_peek_event(
+    state: std.sync.Shared<std.sync.Mutex<MainHostState>>,
+    move peek: spaceman.runtime.UiHudPeek,
+) needs { spaceman.macos.Host, std.sys.Clock } {
+    let now_ms = monotonic_now_ms()
+    let motion = spaceman.macos.Host.motion_policy()
+    let slot: Option<spaceman.runtime.UiHudPeek> = .Some(move peek)
+    let command: Option<spaceman.macos.Hud.Command> = state.with_mutex { mut s =>
+        match slot.take() {
+            .Some(item) => publish_hud_peek_in_state(mut s, move item, now_ms, motion)
+            .None => .None
+        }
+    }
+    if command is .Some(cmd) {
+        apply_hud_quiet(cmd)
+    }
+}
+
 priv fn publish_hud_scrub_in_state(
     mut s: MainHostState,
     move scrub: spaceman.runtime.UiHudScrub,
@@ -2308,6 +2353,10 @@ pub layer LoopHost.Live(
 
     fn publish_hud_scrub(move scrub: spaceman.runtime.UiHudScrub) {
         publish_hud_scrub_event(state, move scrub)
+    }
+
+    fn publish_hud_peek(move peek: spaceman.runtime.UiHudPeek) {
+        publish_hud_peek_event(state, move peek)
     }
 
     fn publish_toast(move toast: spaceman.runtime.UiHudEvent.Toast) {

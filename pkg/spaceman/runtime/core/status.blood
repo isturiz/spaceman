@@ -124,6 +124,21 @@ priv fn menu_workspaces(
     out
 }
 
+/// A display's HUD rows: its visible and occupied workspaces, plus the empty ones
+/// `settings.hud_empty` asks for. Swipes keep stopping at `listed_workspaces`.
+priv fn hud_workspaces(
+    runtime: WorkspaceRuntime,
+    display_id: str,
+    current: Option<spaceman.WorkspaceId>,
+    outputs: DisplayOutputs,
+) -> Vec<spaceman.WorkspaceId> {
+    match runtime.config.hud_empty() {
+        .Hidden => listed_workspaces(runtime, display_id, current, outputs)
+        .First => menu_workspaces(runtime, display_id, current, outputs)
+        .All => managed_workspaces_for_display(runtime, display_id, outputs)
+    }
+}
+
 /// `workspace`'s menu-bar glyph, its tiles in `preview` space.
 priv fn workspace_preview(
     runtime: WorkspaceRuntime,
@@ -188,8 +203,13 @@ priv fn published_status(
         }
     let scrub_displays: Option<Vec<UiHudEvent.Display>> =
         if labs.swipe_scrub && runtime.gesture.is_none() {
-            let snapshot = hud_for(runtime, spaceman.WorkspaceId.one(), .Workspace, .None, outputs)
-            .Some(move snapshot.displays)
+            .Some(hud_displays(runtime, spaceman.WorkspaceId.one(), .None, outputs, .Listed))
+        } else {
+            .None
+        }
+    let peek_displays: Option<Vec<UiHudEvent.Display>> =
+        if runtime.config.hud_on_modifier() && runtime.gesture.is_none() {
+            .Some(hud_displays(runtime, spaceman.WorkspaceId.one(), .None, outputs, .Hud))
         } else {
             .None
         }
@@ -198,5 +218,6 @@ priv fn published_status(
         focus_cues: move focus_cues
         scrub_displays: move scrub_displays
         switcher: move switcher
+        peek_displays: move peek_displays
     }
 }

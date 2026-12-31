@@ -54,6 +54,8 @@ priv struct AppSettings {
     priv hud: bool = true
     priv hud_style: spaceman.HudStyle = .Icons
     priv hud_position: spaceman.HudPosition = .Bottom
+    priv hud_empty: spaceman.HudEmpty = .Hidden
+    priv hud_on_modifier: bool = false
     priv layout: spaceman.LayoutMode = .Dwindle
     priv update_channel: spaceman.UpdateChannel = .Stable
     priv update_channel_explicit: bool = false
@@ -150,6 +152,8 @@ priv struct RawSettings {
     priv hud: bool = true
     priv hud_style: spaceman.HudStyle = .Icons
     priv hud_position: spaceman.HudPosition = .Bottom
+    priv hud_empty: spaceman.HudEmpty = .Hidden
+    priv hud_on_modifier: bool = false
     priv layout: spaceman.LayoutMode = .Dwindle
     priv update_channel: spaceman.UpdateChannel = .Stable
     priv update_channel_explicit: bool = false
@@ -375,6 +379,15 @@ priv fn RawSettings.from_toml(value: toml.Value) -> RawSettings fails { Error } 
                 "`bottom` or `top`",
                 { text => spaceman.HudPosition.parse(text) },
             )?
+        } else if key == "hud_empty" {
+            settings.hud_empty = decode_toml_choice(
+                entry.value,
+                "settings.hud_empty",
+                "one of `none`, `first`, `all`",
+                { text => spaceman.HudEmpty.parse(text) },
+            )?
+        } else if key == "hud_on_modifier" {
+            settings.hud_on_modifier = decode_toml_bool(entry.value, "settings.hud_on_modifier")?
         } else if key == "layout" {
             settings.layout = decode_toml_choice(
                 entry.value,
@@ -448,7 +461,7 @@ priv fn RawSettings.from_toml(value: toml.Value) -> RawSettings fails { Error } 
         } else if key == "displays" {
             settings.displays = decode_toml_display_gaps(entry.value)?
         } else {
-            fail Error { kind: .Invalid, message: "unknown field `$key`, expected one of `hud`, `hud_style`, `hud_position`, `layout`, `update_channel`, `mouse_follows_focus`, `trackpad_swipe`, `trackpad_swipe_fingers`, `trackpad_swipe_threshold`, `trackpad_swipe_suppress_scroll`, `menu_bar_icon`, `pause_on_builtin_display`, `per_display_workspaces`, `float_new_windows`, `single_window_max_width`, `single_window_max_height`, `workspace_order`, `gaps`, `displays`" }
+            fail Error { kind: .Invalid, message: "unknown field `$key`, expected one of `hud`, `hud_style`, `hud_position`, `layout`, `update_channel`, `mouse_follows_focus`, `trackpad_swipe`, `trackpad_swipe_fingers`, `trackpad_swipe_threshold`, `trackpad_swipe_suppress_scroll`, `menu_bar_icon`, `pause_on_builtin_display`, `per_display_workspaces`, `float_new_windows`, `single_window_max_width`, `single_window_max_height`, `workspace_order`, `gaps`, `displays`, `hud_empty`, `hud_on_modifier`" }
         }
     }
     settings
@@ -933,6 +946,8 @@ pub fn Config.parse(source: str) -> Config fails { Error } {
             hud: raw.settings.hud
             hud_style: raw.settings.hud_style
             hud_position: raw.settings.hud_position
+            hud_empty: raw.settings.hud_empty
+            hud_on_modifier: raw.settings.hud_on_modifier
             layout: raw.settings.layout
             update_channel: raw.settings.update_channel
             update_channel_explicit: raw.settings.update_channel_explicit
@@ -1010,6 +1025,16 @@ pub fn Config.hud_style(config: Config) -> spaceman.HudStyle {
 
 pub fn Config.hud_position(config: Config) -> spaceman.HudPosition {
     config.settings.hud_position
+}
+
+/// Which empty workspaces the Workspace HUD lists.
+pub fn Config.hud_empty(config: Config) -> spaceman.HudEmpty {
+    config.settings.hud_empty
+}
+
+/// Whether the shortcuts' base modifier, held or tapped alone, shows the Workspace HUD.
+pub fn Config.hud_on_modifier(config: Config) -> bool {
+    config.settings.hud_on_modifier
 }
 
 pub fn Config.layout(config: Config) -> spaceman.LayoutMode {

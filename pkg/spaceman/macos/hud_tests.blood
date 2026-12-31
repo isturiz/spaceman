@@ -601,3 +601,29 @@ test "hud: status toast clears stale holds and rejects context menu hold and dis
         HudParitySuite.id(3u8),
     ]
 }
+
+test "hud: the base modifier held alone keeps the hud open until it is let go" {
+    let flow = Hud.Flow.new(.On)
+    // Nothing on show: nothing to hold.
+    assert !flow.set_peeked(.On, 0)
+    assert !flow.is_held()
+
+    HudParitySuite.arrived(mut flow, HudParitySuite.row(1u8, .None), 0)
+    assert flow.set_peeked(.On, 100)
+    assert flow.is_held()
+    assert flow.remaining_ms(100) is .None
+    assert flow.tick(HUD_HOLD_MS * 5) == .Idle
+    assert flow.is_shown()
+
+    let let_go = HUD_HOLD_MS * 5
+    assert flow.set_peeked(.Off, let_go)
+    assert flow.remaining_ms(let_go) == .Some(HUD_RESUME_HOLD_MS)
+    assert flow.tick(let_go + HUD_RESUME_HOLD_MS) == .Leave
+    assert flow.tick(let_go + HUD_RESUME_HOLD_MS + HUD_LEAVE_MS) == .Gone
+
+    // A hold never outlives the capsule it was on.
+    HudParitySuite.arrived(mut flow, HudParitySuite.row(1u8, .None), 20_000)
+    assert flow.set_peeked(.On, 20_100)
+    flow.dismiss()
+    assert !flow.is_held()
+}

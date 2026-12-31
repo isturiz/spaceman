@@ -842,8 +842,8 @@ test "settings_update_detail_extraction_and_banner_independence" {
     assert settings_update_detail(.Failed, .Some(failed_msg.clone()), .None) == .Some(failed_msg.clone())
 }
 
-test "settings_preview_scenes_all_49_resolve" {
-    assert PREVIEW_SCENE_NAMES.len() == 49u64
+test "settings_preview_scenes_all_50_resolve" {
+    assert PREVIEW_SCENE_NAMES.len() == 50u64
     for name in PREVIEW_SCENE_NAMES {
         let spec = build_preview_spec(name)
         assert spec.is_some()

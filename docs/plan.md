@@ -217,6 +217,17 @@ The following deliberate post-oracle alignments and bug fixes are kept intention
   types normally) while `ctrl+alt` and `cmd+alt` chords stay on Carbon for Secure Event Input and
   conflict reporting. Opted-in users downgrading to Rust `0.3.11` must remove the `option_key` line
   from `[shortcuts]` (or click Reset to defaults before downgrading).
+- **Empty workspaces in the HUD (`#969`):** config-only `settings.hud_empty = "none" | "first" |
+  "all"` (default `"none"`) adds the display's first or every empty enabled workspace to the HUD
+  row, drawn as a dashed slot in the icons style. Swipe stops, `swipe_scrub`, and the Desk
+  Switcher keep listing visible and occupied workspaces only.
+- **HUD on the shortcut modifier:** config-only `settings.hud_on_modifier` (default `false`) shows
+  the HUD while the shortcuts' base modifier is held alone (150 ms, 320 ms right after a
+  shortcut) and briefly when it is tapped. It reuses `OverlayHold`, follows `[shortcuts] modifier`
+  and `option_key`, lets Shift join the hold unless `[labs] window_overlay` uses that chord, and
+  ends on any shortcut, pause, or hotkey recording. Rows come from the worker's last status, so a
+  peek never waits for Accessibility. Opted-in users downgrading to Rust `0.3.11` must remove both
+  keys from `[settings]`.
 - **Per-display gap overrides and 64 pt edge sliders (`#1058`):** adds config-only
   `[settings.displays.<selector>.gaps]` overrides (reusing `DisplaySelector`: `main`, `secondary`
   for the first non-main display, exact display name, or UUID from `spaceman displays`), layered

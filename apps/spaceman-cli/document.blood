@@ -170,6 +170,10 @@ pub struct SettingsDocument {
     pub gaps: GapsDocument = GapsDocument {}
     /// `[settings.displays.<selector>.gaps]`, carried through untouched by CLI edits.
     pub displays: std.BTreeMap<str, GapsDocument>
+    /// Config-only, carried through untouched by CLI edits.
+    pub hud_empty: Option<spaceman.HudEmpty> = .None
+    /// Config-only, carried through untouched by CLI edits.
+    pub hud_on_modifier: Option<bool> = .None
 }
 
 /// Returns an empty `[settings]` document.
@@ -203,6 +207,8 @@ priv fn SettingsDocument.has_direct_fields(settings: SettingsDocument) -> bool {
         || settings.single_window_max_width.is_some()
         || settings.single_window_max_height.is_some()
         || settings.workspace_order.is_some()
+        || settings.hud_empty.is_some()
+        || settings.hud_on_modifier.is_some()
 }
 
 /// Whether every setting and gap key is unset.
@@ -490,6 +496,10 @@ pub struct EffectiveSettings {
     pub workspace_order: Vec<spaceman.WorkspaceId>
     pub gaps: EffectiveGaps
     pub displays: std.BTreeMap<str, GapsDocument>
+    /// Shown only when set.
+    pub hud_empty: Option<spaceman.HudEmpty>
+    /// Shown only when set.
+    pub hud_on_modifier: Option<bool>
 }
 
 /// Writes `settings` as a JSON object in exact oracle field order.
@@ -518,6 +528,12 @@ pub fn EffectiveSettings.write_json(settings: EffectiveSettings, mut w: std.json
         })
         w.key("gaps")
         settings.gaps.write_json(mut w)
+        if settings.hud_empty is .Some(empty) {
+            w.field_str("hud_empty", empty.to_str())
+        }
+        if settings.hud_on_modifier is .Some(on) {
+            w.field_bool("hud_on_modifier", on)
+        }
         if !settings.displays.is_empty() {
             let entries = settings.displays.entries_cloned()
             w.field_object("displays", { w =>
@@ -694,6 +710,8 @@ pub fn ConfigDocument.effective_settings(doc: ConfigDocument) -> EffectiveSettin
             right: spacing.right
         }
         displays: doc.settings.displays.clone()
+        hud_empty: doc.settings.hud_empty
+        hud_on_modifier: doc.settings.hud_on_modifier
     }
 }
 
@@ -1224,6 +1242,15 @@ priv fn SettingsDocument.from_toml(value: toml.Value) -> SettingsDocument fails 
             settings.gaps = GapsDocument.from_toml(entry.value, "settings.gaps")?
         } else if key == "displays" {
             settings.displays = decode_document_display_gaps(entry.value)?
+        } else if key == "hud_empty" {
+            settings.hud_empty = .Some(decode_document_choice(
+                entry.value,
+                "settings.hud_empty",
+                "`none`, `first`, or `all`",
+                { text => spaceman.HudEmpty.parse(text) },
+            )?)
+        } else if key == "hud_on_modifier" {
+            settings.hud_on_modifier = .Some(decode_document_bool(entry.value, "settings.hud_on_modifier")?)
         } else {
             fail Error { message: "unknown field `$key` in settings" }
         }
@@ -1644,6 +1671,10 @@ priv fn append_settings_toml(mut out: str, settings: SettingsDocument) {
             let rendered = format_workspace_order_pretty(order.view_of())
             out.push("workspace_order = $rendered\n")
         }
+        if settings.hud_empty is .Some(empty) {
+            append_toml_str_line(mut out, "hud_empty", empty.to_str())
+        }
+        append_toml_bool_option(mut out, "hud_on_modifier", settings.hud_on_modifier)
     }
     append_gaps_toml(mut out, "settings.gaps", settings.gaps)
     append_display_gaps_toml(mut out, settings.displays)
@@ -1689,6 +1720,10 @@ priv fn append_effective_settings_toml(mut out: str, settings: EffectiveSettings
     out.push("single_window_max_height = ${settings.single_window_max_height}\n")
     let order = format_workspace_order_pretty(settings.workspace_order.view_of())
     out.push("workspace_order = $order\n")
+    if settings.hud_empty is .Some(empty) {
+        append_toml_str_line(mut out, "hud_empty", empty.to_str())
+    }
+    append_toml_bool_option(mut out, "hud_on_modifier", settings.hud_on_modifier)
 
     out.push("\n[settings.gaps]\n")
     out.push("inner = ${settings.gaps.inner}\n")

@@ -62,6 +62,9 @@
 #define HUD_ICONS_NUMBER_MIN_W  10.0
 #define HUD_ICONS_EMPTY_MIN_W   (HUD_ICONS_MARKER_H - 2.0 * HUD_ICONS_PAD)
 #define HUD_ICONS_DIM           0.42
+#define HUD_ICONS_SLOT_INSET    3.0
+#define HUD_ICONS_SLOT_LINE     1.0
+#define HUD_ICONS_SLOT_DASH     3.0
 #define HUD_ICONS_NUMBER_LH     16.0
 
 /* Layouts style (oracle `hud/grow.rs`). */
@@ -1170,6 +1173,18 @@ static CGRect hud_apply_pose(CGContextRef ctx, CGRect r, CGFloat s, CGFloat d) {
                            HUD_ICONS_MARKER_RADIUS, sm_draw_white(0.08));
     }
     SmHudEntry *e = cell->entry;
+    if (!cell->current && e->tiles.count == 0 && e->floating.count == 0) {
+        /* A free workspace reads as an open slot, so it stands out among the occupied ones. */
+        CGRect slot = CGRectInset(CGRectMake(cx0 - HUD_ICONS_PAD, (HUD_INNER - HUD_ICONS_MARKER_H) / 2.0,
+                                             cw + 2.0 * HUD_ICONS_PAD, HUD_ICONS_MARKER_H),
+                                  HUD_ICONS_SLOT_INSET, HUD_ICONS_SLOT_INSET);
+        const CGFloat dash[2] = { HUD_ICONS_SLOT_DASH, HUD_ICONS_SLOT_DASH };
+        CGContextSaveGState(ctx);
+        CGContextSetLineDash(ctx, 0.0, dash, 2);
+        sm_draw_stroke_round_inside(ctx, slot, HUD_ICONS_MARKER_RADIUS - HUD_ICONS_SLOT_INSET,
+                                    HUD_ICONS_SLOT_LINE, sm_draw_white(0.9));
+        CGContextRestoreGState(ctx);
+    }
     NSFont *font = hud_number_font();
     CGFloat digitW = e->apps.count == 0 ? cw : cell->number;
     CGFloat tw = sm_draw_text_width(e->label, font);

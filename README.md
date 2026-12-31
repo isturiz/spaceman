@@ -6,8 +6,10 @@ native AppKit and Accessibility (AX) integration for macOS 15+ on Apple silicon.
 > **Fork of [anomalyco/spaceman](https://github.com/anomalyco/spaceman)**, built on its `blood`
 > branch. It adds two settings: `hud_empty` lists the empty workspaces in the HUD, and
 > `hud_on_modifier` shows the HUD while the shortcut modifier is held or tapped (see
-> [`config.example.toml`](config.example.toml)). There are no downloads: build it from source.
-> The rest of this page is upstream's.
+> [`config.example.toml`](config.example.toml)). It updates itself from
+> [this fork's releases](https://github.com/isturiz/spaceman/releases), which follow upstream's
+> betas and are signed with the fork's own certificate, not notarized by Apple. The rest of this
+> page is upstream's.
 
 > **This is the `blood` branch (beta).** Looking for Rust Spaceman? See the
 > [`dev` branch](https://github.com/anomalyco/spaceman/tree/dev). Beta downloads and status live at

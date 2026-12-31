@@ -1656,7 +1656,7 @@ priv fn new_updater_core(
     std.sync.Shared.new_mutex<Updater.Core>(move core)
 }
 
-/// Shared promotion driver for `Updater.Live.install` and `Updater.Live.install_on_quit`.
+/// Promotion driver for `Updater.Live.install`.
 /// Sets `.Failed` before returning `.Err` so `AppLoop` preserves `UPDATE_FAILED_PREFIX`.
 priv fn updater_apply_staged(
     init: Updater.Init,
@@ -1878,17 +1878,20 @@ pub layer Updater.Live(
         }
     }
 
+    /// This fork installs an update only from Install & restart. The signature proves where a
+    /// version was built, so the click is the one check a compromised release workflow cannot pass.
     fn install_on_quit() {
-        if updater_apply_staged(
-            init,
-            core,
-            active_slot,
-            staged_slot,
-            UPDATER_QUIT_APPLY_TIMEOUT_MS,
-            "install on quit",
-        ) is .Ok(version) {
-            core.with_mutex { mut c => c.note_installed() }
-            append_agent_log_line(init.agent_log, "updater: installed Spaceman $version on quit")
+        let ready: Option<str> = core.with_mutex { c =>
+            match c.staged {
+                .Some(meta) => .Some(meta.version.clone())
+                .None => .None
+            }
+        }
+        if ready is .Some(version) {
+            append_agent_log_line(
+                init.agent_log,
+                "updater: Spaceman $version was not installed on quit; it waits for Install & restart",
+            )
         }
     }
 

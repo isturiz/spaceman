@@ -181,7 +181,7 @@ priv struct UpdaterTestManifestSpec {
 }
 
 priv fn updater_test_manifest(spec: UpdaterTestManifestSpec) -> str {
-    let file = "{\"url\":\"/release/${spec.app}/files/${spec.sha256}/Spaceman.zip\",\"size\":${spec.size},\"sha256\":\"${spec.sha256}\"}"
+    let file = "{\"url\":\"/spaceman/release/${spec.app}/files/${spec.sha256}/Spaceman.zip\",\"size\":${spec.size},\"sha256\":\"${spec.sha256}\"}"
     let rel = "{\"version\":\"${spec.version}\",\"rollout_percent\":100,\"targets\":{\"${spec.target}\":$file},\"distributions\":[]}"
     "{\"schema\":1,\"app\":\"${spec.app}\",\"artifact\":\"desktop\",\"channel\":\"${spec.channel}\",\"sequence\":7,\"published_at\":\"2026-12-28\",\"release\":$rel}"
 }
@@ -550,7 +550,7 @@ test "updater_config_matches_requirement_and_hidden_cli" {
     provide { std.sys.SystemFs } {
         let config = updater_config(.Beta, "0.4.0-beta.1")
         assert (try release.manifest_url(config))
-            == .Ok("https://anoma.ly/release/spaceman/desktop/beta.json")
+            == .Ok("https://isturiz.github.io/spaceman/release/spaceman/desktop/beta.json")
         assert config.user_agent() == "spaceman/beta/0.4.0-beta.1"
         assert !config.allow_insecure_loopback
         assert config.bundle_name == "Spaceman.app"
@@ -667,7 +667,7 @@ test "updater_parse_os_version_and_ordering" {
 
 test "updater_event_codec_round_trip_and_rejections" {
     let bundle = "/Applications/Spaceman.app"
-    let url = "https://anoma.ly/release/spaceman/files/$TEST_SHA_A/Spaceman.zip"
+    let url = "https://isturiz.github.io/spaceman/release/spaceman/files/$TEST_SHA_A/Spaceman.zip"
     let stage = "/Applications/.spaceman-update-0.4.0-beta.2-0123456789abcdef01234567"
     let events: Vec<Updater.Event> = [
         .UpToDate,
@@ -699,10 +699,10 @@ test "updater_event_codec_round_trip_and_rejections" {
         "UP_TO_DATE\textra",
         "AVAILABLE\t0.4.0+meta\t$TEST_SHA_A\t$url",
         "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_B\t$url",
-        "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_A\thttp://anoma.ly/release/spaceman/files/$TEST_SHA_A/Spaceman.zip",
-        "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_A\thttps://evil.example/release/spaceman/files/$TEST_SHA_A/Spaceman.zip",
-        "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_A\thttps://anoma.ly/release/spaceman/files/$TEST_SHA_A/Spaceman.zip?x=1",
-        "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_A\thttps://anoma.ly/release/spaceman/files/$TEST_SHA_A/Space man.zip",
+        "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_A\thttp://isturiz.github.io/spaceman/release/spaceman/files/$TEST_SHA_A/Spaceman.zip",
+        "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_A\thttps://evil.example/spaceman/release/spaceman/files/$TEST_SHA_A/Spaceman.zip",
+        "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_A\thttps://isturiz.github.io/spaceman/release/spaceman/files/$TEST_SHA_A/Spaceman.zip?x=1",
+        "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_A\thttps://isturiz.github.io/spaceman/release/spaceman/files/$TEST_SHA_A/Space man.zip",
         "SWITCH\tnightly\t0.4.0\t$TEST_SHA_A",
         "SWITCH\tstable\t0.4.0+meta\t$TEST_SHA_A",
         "SWITCH\tstable\t0.4.0\tshort",
@@ -736,8 +736,8 @@ test "updater_core_transitions_backoff_and_staged_preservation" {
     assert updater_retry_delay_secs(3u32, .Dev) == 900u64
 
     let t0 = std.time.Instant { ns: 1_000u64 }
-    let url_a = "https://anoma.ly/release/spaceman/files/$TEST_SHA_A/Spaceman.zip"
-    let url_b = "https://anoma.ly/release/spaceman/files/$TEST_SHA_B/Spaceman.zip"
+    let url_a = "https://isturiz.github.io/spaceman/release/spaceman/files/$TEST_SHA_A/Spaceman.zip"
+    let url_b = "https://isturiz.github.io/spaceman/release/spaceman/files/$TEST_SHA_B/Spaceman.zip"
     let core = Updater.Core.new(.Enabled { method: .Direct, channel: .Beta }, t0)
     assert core.status() == .Idle
     assert core.revision == 0u64
@@ -1393,7 +1393,7 @@ test "updater_subprocess_check_and_stage_with_fakes" {
         std.sync.Shared.release_mutex(move stdio_state)
         assert check_code == 0u8
         assert check_out
-            == "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_A\thttps://anoma.ly/release/spaceman/files/$TEST_SHA_A/Spaceman.zip\n"
+            == "AVAILABLE\t0.4.0-beta.2\t$TEST_SHA_A\thttps://isturiz.github.io/spaceman/release/spaceman/files/$TEST_SHA_A/Spaceman.zip\n"
         assert !(std.sys.Fs.exists(stale)?)
 
         // Stage cases with succeeding Darwin swap.
@@ -1513,7 +1513,7 @@ test "updater_subprocess_check_and_stage_with_fakes" {
             let _ = retry_core.apply_event(move pl_event, t_retry)
             assert retry_core.rejected_sha.is_none()
             retry_core.note_active_started(.Check, t_retry)
-            let retry_url = "https://anoma.ly/release/spaceman/files/$TEST_SHA_A/Spaceman.zip"
+            let retry_url = "https://isturiz.github.io/spaceman/release/spaceman/files/$TEST_SHA_A/Spaceman.zip"
             assert retry_core.apply_event(
                 .Available { version: "0.4.0-beta.2", sha256: TEST_SHA_A, url: retry_url },
                 t_retry,
@@ -1693,7 +1693,7 @@ test "updater_channel_resolution_and_core_switching" {
     assert Updater.Channel.Dev.allows_target(.Stable)
 
     let t0 = std.time.Instant { ns: 1_000u64 }
-    let url_a = "https://anoma.ly/release/spaceman/files/$TEST_SHA_A/Spaceman.zip"
+    let url_a = "https://isturiz.github.io/spaceman/release/spaceman/files/$TEST_SHA_A/Spaceman.zip"
     let stage_a = "/Applications/.spaceman-update-0.3.11-0123456789abcdef01234567"
     let core = Updater.Core.new(.Enabled { method: .Direct, channel: .Beta }, t0)
     assert core.selected_channel == .Some(.Beta)
@@ -1850,7 +1850,7 @@ test "updater_subprocess_channel_switch_and_stamp_policy" {
         )?
         assert c_conf == 0u8
         assert out_conf
-            == "AVAILABLE\t0.3.11\t$TEST_SHA_A\thttps://anoma.ly/release/spaceman/files/$TEST_SHA_A/Spaceman.zip\n"
+            == "AVAILABLE\t0.3.11\t$TEST_SHA_A\thttps://isturiz.github.io/spaceman/release/spaceman/files/$TEST_SHA_A/Spaceman.zip\n"
 
         // DownloadOnly offers AVAILABLE even on a channel switch (matching oracle plan()).
         let (c_dl, out_dl) = updater_test_run_check_switch(
@@ -2787,7 +2787,7 @@ test "updater_macos_csreq_two_macho_and_path_writable" {
                 assert false
                 return
             }
-            // Production Notarized policy rejects ad-hoc bundle.
+            // The production policy rejects an ad-hoc bundle.
             let prod_attempt = try release.stage_archive(prod_config, dl, archive, installed)
             match move prod_attempt {
                 .Ok(unexpected) => {

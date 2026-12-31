@@ -2,15 +2,16 @@
 /// backoff schedule, and subprocess line-protocol codec for the in-app auto-updater.
 namespace spaceman_agent
 
-priv const UPDATER_BASE_URL: str = "https://anoma.ly/release"
-priv const UPDATER_ORIGIN: str = "https://anoma.ly"
-priv const UPDATER_BASE_PATH: str = "/release"
+priv const UPDATER_BASE_URL: str = "https://isturiz.github.io/spaceman/release"
+priv const UPDATER_ORIGIN: str = "https://isturiz.github.io"
+priv const UPDATER_BASE_PATH: str = "/spaceman/release"
 priv const UPDATER_APP: str = "spaceman"
 priv const UPDATER_ARTIFACT: str = "desktop"
 priv const UPDATER_BUNDLE_NAME: str = "Spaceman.app"
-priv const UPDATER_TEAM_ID: str = "5NZ4Q7NXJ4"
+/// The self-signed certificate this fork's release workflow signs with, pinned by its hash.
+priv const UPDATER_REQUIREMENT: str = "identifier \"anomaly.spaceman\" and certificate leaf = H\"082e50dcc7e0798af651188c1eb45ebd8bca53d4\""
 priv const UPDATER_DISTRIBUTION: str = "direct"
-priv const UPDATER_DOWNLOAD_URL_PREFIX: str = "https://anoma.ly/release/spaceman/files/"
+priv const UPDATER_DOWNLOAD_URL_PREFIX: str = "https://isturiz.github.io/spaceman/release/spaceman/files/"
 priv const UPDATER_STAGE_PREFIX: str = ".spaceman-update-"
 priv const UPDATER_LEGACY_STAGE_PREFIX: str = ".Spaceman-update-"
 priv const UPDATER_FETCH_PREFIX: str = ".spaceman-fetch-"
@@ -31,7 +32,6 @@ priv const UPDATER_RETRY_INTERVAL_SECS: u64 = 300u64
 priv const UPDATER_CHECK_TIMEOUT_MS: u64 = 75_000u64
 priv const UPDATER_STAGE_TIMEOUT_MS: u64 = 480_000u64
 priv const UPDATER_APPLY_TIMEOUT_MS: u64 = 60_000u64
-priv const UPDATER_QUIT_APPLY_TIMEOUT_MS: u64 = 15_000u64
 priv const UPDATER_DISCARD_TIMEOUT_MS: u64 = 250u64
 priv const UPDATER_ACTIVE_POLL_MS: u64 = 100u64
 priv const UPDATER_STAGED_POLL_MS: u64 = 1_000u64
@@ -346,9 +346,9 @@ priv fn updater_config(channel: Updater.Channel, version: str) -> release.Config
         channel: channel.to_str()
         version: version.clone()
         target: release.current_target()
-        signing: .Notarized {
+        signing: .Requirement {
             bundle_id: spaceman.store.RELEASE_BUNDLE_ID
-            team_id: UPDATER_TEAM_ID
+            designated: UPDATER_REQUIREMENT
         }
         bundle_name: UPDATER_BUNDLE_NAME
         allow_insecure_loopback: false
@@ -455,7 +455,7 @@ priv fn format_os_version(version: spaceman.macos.OsVersion) -> str {
     "${version.major}.${version.minor}.${version.patch}"
 }
 
-/// Checks that `url` is a content-addressed HTTPS download URL on `anoma.ly/release/spaceman/files/`
+/// Checks that `url` is a content-addressed HTTPS download URL under `UPDATER_DOWNLOAD_URL_PREFIX`
 /// matching `sha256` with no control characters or whitespace.
 priv fn is_allowed_download_url_for(url: str, sha256: str) -> bool {
     if !release.is_sha256(sha256) || has_ascii_control_or_space(url) {
